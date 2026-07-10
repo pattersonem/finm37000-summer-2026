@@ -1,5 +1,7 @@
 """Aggregate detailed data into summaries."""
 
+from typing import Literal
+
 import pandas as pd
 
 
@@ -8,6 +10,7 @@ def make_ohlcv(
     rule: str,
     index_name: str = "ts_recv",
     out_index_name: str = "ts_event",
+    label: Literal["right", "left"] | None = "right",
 ) -> pd.DataFrame:
     """Convert trade data to OHLCV data.
 
@@ -18,6 +21,10 @@ def make_ohlcv(
                second data.
         index_name: `str` for the index name.
         out_index_name: `str` for the output index name.
+        label: Passed to pandas `resample`. Default to labeling
+            the summary one the right, i.e., after it has passed,
+            lest your labels suggest your knew the upcoming data ahead
+            of time.
 
     Returns:
         A `pd.DataFrame` with resampled according to the `rule` with
@@ -27,7 +34,7 @@ def make_ohlcv(
     """
     resampled_df = (
         trades_df.groupby("symbol")
-        .resample(rule, include_groups=False)
+        .resample(rule, include_groups=False, label=label)
         .agg(
             open=("price", "first"),
             high=("price", "max"),
