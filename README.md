@@ -1,12 +1,15 @@
 ## FINM 37000 - Futures and Related Derivates
 
 This repo contains a Python package and course material for FINM 37000 offered in
-Fall 2026 at the University of Chicago.
+Summer 2026 at the University of Chicago.
 
 ### The finm37000 package
 
 Use of a `venv` is **strongly** encouraged. Different IDEs and systems will manage these differently.
-Refer to documentation for your environment.
+Refer to documentation for your environment. In addition to the Python dependencies,
+some notebooks in the course use [graphviz](https://graphviz.org/), which has a Python wrapper but requires
+the underlying binary to exist on your system. It is not essential for most
+of the material here.
 
 **DO NOT SKIP SETTING UP YOUR `venv`** The following directions assume you are working in a virtual
 environment, but it is incumbent on you to make sure you are using yours because the instructions

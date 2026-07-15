@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name="finm37000-summer-2026"
-version="0.1.2"
+version="0.1.3"
 authors = [
     { name="Eric Patterson", email="ericpatterson11@gmail.com" },
 ]
@@ -37,7 +37,11 @@ demo = [
     "matplotlib",
     "scikit-learn",
     "statsmodels",
-    "torch"
+    "torch",
+    "numpyro",
+    "jax",
+    "arviz",
+    "graphviz",
 ]
 dev = [
     "pandas-stubs",
@@ -47,21 +51,21 @@ dev = [
     "mypy >= 1.10",
     "ruff >= 0.12.0",
     "nbqa >= 1.9.1",
+    "jupytext",
 ]
 
 [dependency-groups]
 demo = [
-    "databento",
     "ipykernel",
     "jupyter",
     "matplotlib",
-    "pandas",
-    "plotly",
-    "quantlib",
-    "scipy",
     "scikit-learn",
     "statsmodels",
-    "torch"
+    "torch",
+    "numpyro",
+    "jax",
+    "arviz",
+    "graphviz",
 ]
 test = [
     "pytest >= 8.0.0",
