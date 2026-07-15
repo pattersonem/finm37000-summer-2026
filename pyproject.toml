@@ -41,6 +41,7 @@ demo = [
     "numpyro",
     "jax",
     "arviz",
+    "graphviz",
 ]
 dev = [
     "pandas-stubs",
@@ -64,6 +65,7 @@ demo = [
     "numpyro",
     "jax",
     "arviz",
+    "graphviz",
 ]
 test = [
     "pytest >= 8.0.0",
