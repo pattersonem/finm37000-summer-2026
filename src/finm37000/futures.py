@@ -1,8 +1,10 @@
 """Extract futures data from databento objects."""
 
 import datetime
+from typing import Callable
 
 import databento as db
+import numpy as np
 import pandas as pd
 
 from finm37000.time import us_business_day
@@ -113,3 +115,109 @@ def get_all_legs_on(
     raw_same_day = raw_df[raw_df["ts_ref"].dt.date == date]
     stats = get_official_stats(raw_same_day, leg_defs.reset_index())
     return stats, leg_defs
+
+
+def build_short_rate_curve(
+    stats: pd.DataFrame,
+    start: pd.Timestamp,
+    days_per_year: float = 360.0,
+) -> Callable[[float], float]:
+    """Bootstrap a zero-rate curve from one date's STIR futures settlement prices.
+
+    Takes settlement prices from daily `stats` data frame.
+    Bootstrap a discount curve by compounding the legs
+    sequentially in expiration order, treating each leg's quoted rate as
+    applying over the incremental period since the prior leg's expiration
+    (the front leg's own rate covers the stub from `start` to its
+    expiration). The resulting discount factors are converted to
+    continuously-compounded zero rates and returned as a function mapping a
+    time to expiration (in years) to an interpolated (flat-extrapolated)
+    rate.
+
+    Strips out NaN data which sometimes comes from the data chain for
+    an expired contract that should not be part of the curve.
+
+    Parameters
+    ----------
+    stats : pd.DataFrame
+        One row per leg for the target date, with `expiration` and
+        `Settlement price` columns. See `get_official_stats` and
+        `get_all_legs_on`.
+    start : pd.Timestamp
+        The date to build the curve as of; also the years-to-expiration anchor.
+    days_per_year : float
+        The number of days to use to normalize day counts.
+        Defaults to 360 to follow SR3 conventions, but otherwise is not
+        completely faithful to those conventions.
+
+    Returns:
+    -------
+    Callable[[float], float]
+        Maps a time to expiration in years to an interpolated zero rate.
+
+    """
+    stats = stats.sort_values("expiration").assign(
+        years_to_expiration=lambda df: (
+            (df["expiration"] - start).dt.total_seconds() / days_per_year / 24 / 60 / 60
+        ),
+    )
+    stats = stats[stats["years_to_expiration"] > 0]
+    stats = stats.dropna(subset=["Settlement price"])
+    stats = stats[stats["Settlement price"] > 0]
+    forward_rate = (100 - stats["Settlement price"]) / 100
+
+    curve_t = []
+    curve_r = []
+    discount_factor = 1.0
+    prior_t = 0.0
+    for t, rate in zip(stats["years_to_expiration"], forward_rate, strict=True):
+        discount_factor /= 1 + rate * (t - prior_t)
+        curve_t.append(t)
+        curve_r.append(-np.log(discount_factor) / t)
+        prior_t = t
+
+    curve_t_arr = np.array(curve_t)
+    curve_r_arr = np.array(curve_r)
+
+    def rate_curve(years_to_expiration: float) -> float:
+        return float(np.interp(years_to_expiration, curve_t_arr, curve_r_arr))
+
+    return rate_curve
+
+
+def get_short_rate_curve(
+    client: db.Historical,
+    start: pd.Timestamp,
+    parent: str = "SR3.FUT",
+    days_per_year: float = 365.0,
+) -> Callable[[float], float]:
+    """Build a zero-rate curve from a STIR futures strip's settlement prices.
+
+    Pulls every leg of `parent` (default SR3)
+    and its official settlement price as of `start`'s date, converts each
+    price to a rate using the `100(1-r)` quoting convention, and bootstraps
+    a curve from them. See `build_short_rate_curve` for the bootstrap
+    itself. This wrapper does one date fetch. Call
+    `build_short_rate_curve` directly to reuse already fetched data.
+
+    Parameters
+    ----------
+    client : db.Historical
+        The Historical client to retrieve databento data.
+    start : pd.Timestamp
+        The date to build the curve as of; also the years-to-expiration anchor.
+    parent : str
+        The STIR futures parent symbol, in Databento's `[ROOT].FUT` format.
+    days_per_year : float
+        The number of days to use to normalize day counts.
+
+    Returns:
+    -------
+    Callable[[float], float]
+        Maps a time to expiration in years to an interpolated zero rate.
+
+    """
+    stats, _ = get_all_legs_on(client, start.date(), parent=parent)
+    return build_short_rate_curve(
+        stats.reset_index(), start, days_per_year=days_per_year
+    )

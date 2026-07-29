@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name="finm37000-summer-2026"
-version="0.1.3"
+version="0.1.4"
 authors = [
     { name="Eric Patterson", email="ericpatterson11@gmail.com" },
 ]
@@ -21,7 +21,6 @@ dependencies = [
     "databento",
     "pandas",
     "plotly",
-    "quantlib",
     "scipy",
 ]
 
@@ -49,7 +48,7 @@ dev = [
     "scipy-stubs",
     "pytest >= 8.0.0",
     "mypy >= 1.10",
-    "ruff >= 0.12.0",
+    "ruff ~= 0.15.22",
     "nbqa >= 1.9.1",
     "jupytext",
 ]
@@ -72,7 +71,7 @@ test = [
 ]
 lint = [
     "mypy >= 1.10",
-    "ruff >= 0.12.0",
+    "ruff ~= 0.15.22",
     "nbqa >= 1.9.1",
     "pandas-stubs",
     "plotly-stubs",
@@ -105,10 +104,6 @@ packages = [
     "finm37000",
     "tests",
 ]
-
-[[tool.mypy.overrides]]
-module = "QuantLib"
-ignore_missing_imports = true
 
 [tool.ruff.lint]
 select=[

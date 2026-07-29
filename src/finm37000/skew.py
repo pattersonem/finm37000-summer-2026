@@ -10,7 +10,8 @@ import pandas as pd
 from scipy.interpolate import CubicSpline
 from scipy.optimize import curve_fit
 
-from .options import imply_american_vols, imply_european_vol
+from .lr_tree import imply_american_vol
+from .options import RateFitInputs, imply_european_vol
 
 logger = logging.getLogger(__name__)
 
@@ -35,17 +36,85 @@ def calculate_option_vols(
     with_top_prices["underlying_price"] = underlying_price
     with_top_prices["interest_rate"] = interest_rate
     with_vols = with_top_prices.assign(
-        **imply_american_vols(
-            with_top_prices,
-            futures_price=underlying_price,
-            risk_free_rate=interest_rate,
-        )
+        **{
+            f"iv_{col}": imply_american_vol(
+                future=underlying_price,
+                strike=with_top_prices["strike_price"],
+                t=with_top_prices["years_to_expiration"],
+                price=with_top_prices[col],
+                r=interest_rate,
+                option_type=with_top_prices["instrument_class"],
+            )
+            for col in ("bid", "midprice", "ask", "weighted_midprice")
+        }
     )
     with_vols["european_vol"] = with_vols.apply(
         imply_european_vol,
         axis=1,
     )
     return with_vols, underlying_price
+
+
+def select_rate_inputs(
+    top_df: pd.DataFrame,
+    underlying_symbol: str,
+    option_chain: pd.DataFrame,
+    price_col: str = "midprice",
+    n_strikes: int = 5,
+) -> RateFitInputs:
+    """Select near-the-money strikes/prices for a single-expiration rate fit.
+
+    Usage:
+
+        inputs = select_rate_inputs(top_df, underlying_symbol, option_chain)
+        rate, vols = imply_american_rate(
+            strikes=inputs.strikes,
+            call_prices=inputs.call_prices,
+            put_prices=inputs.put_prices,
+            futures_price=inputs.futures_price,
+            years_to_expiration=inputs.years_to_expiration,
+        )
+
+    Joins `option_chain` to `top_df` the same way `calculate_option_vols` does,
+    keeps only strikes with a valid price on both the call and the put side,
+    and returns the `n_strikes` closest to the futures price by absolute
+    moneyness.
+
+    The `option_chain` should already be filtered down to one expiration, since
+    the returned inputs share a single time to expiration.
+
+    Raises:
+    ------
+    ValueError
+        If `n_strikes` is less than 1, or if fewer than `n_strikes` strikes
+        have a valid price on both the call and put side.
+    """
+    if n_strikes < 1:
+        msg = f"n_strikes must be at least 1; got {n_strikes}."
+        raise ValueError(msg)
+
+    underlying_price = top_df["midprice"].loc[underlying_symbol]
+    with_top_prices = option_chain.join(top_df, on="symbol").dropna(subset=price_col)
+    call, put = split_call_put(with_top_prices)
+    paired = call.merge(put, on="strike_price", suffixes=("_call", "_put"))
+    min_strikes = max(1, n_strikes)
+    if len(paired) < min_strikes:
+        msg = (
+            f"Need at least {min_strikes} strikes with a valid price on both "
+            f"the call and put side to fit a rate; found {len(paired)}."
+        )
+        raise ValueError(msg)
+
+    moneyness = (paired["strike_price"] - underlying_price).abs()
+    nearest = paired.loc[moneyness.sort_values().index[:n_strikes]]
+
+    return RateFitInputs(
+        strikes=nearest["strike_price"].to_numpy(),
+        call_prices=nearest[f"{price_col}_call"].to_numpy(),
+        put_prices=nearest[f"{price_col}_put"].to_numpy(),
+        futures_price=underlying_price,
+        years_to_expiration=nearest["years_to_expiration_call"].iloc[0],
+    )
 
 
 def split_call_put(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:

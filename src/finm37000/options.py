@@ -1,14 +1,17 @@
 """Simple option pricing implementations."""
 
+from dataclasses import dataclass
 from enum import Enum
 from typing import Iterable, Optional, Sequence, cast
 
 import databento as db
 import numpy as np
+import numpy.typing as npt
 import pandas as pd
-import QuantLib as ql  # noqa: N813
-from scipy.optimize import root_scalar
+from scipy.optimize import least_squares, root_scalar
 from scipy.stats import norm
+
+from .lr_tree import calc_american_price
 
 
 class OptionType(Enum):
@@ -131,168 +134,6 @@ def calc_black_numerical_theta(  # noqa: PLR0913
     )
 
 
-def calc_american_price(  # type: ignore[no-untyped-def] # noqa: ANN201, PLR0913
-    future,  # noqa: ANN001
-    strike,  # noqa: ANN001
-    t,  # noqa: ANN001
-    vol,  # noqa: ANN001
-    r,  # noqa: ANN001
-    option_type,  # noqa: ANN001
-):
-    """Use QuantLib's Adesi/Whaley model to calculate American prices on futures."""
-    today = ql.Date.todaysDate()
-    ql.Settings.instance().evaluationDate = today
-    day_count = ql.Actual365Fixed()
-    calendar = ql.NullCalendar()
-
-    spot = ql.SimpleQuote(0.0)
-    vol_q = ql.SimpleQuote(0.0)
-
-    spot_h = ql.QuoteHandle(spot)
-    vol_h = ql.BlackVolTermStructureHandle(
-        ql.BlackConstantVol(today, calendar, ql.QuoteHandle(vol_q), day_count)
-    )
-
-    r_h = ql.RelinkableYieldTermStructureHandle()
-    q_h = ql.RelinkableYieldTermStructureHandle()
-
-    dummy_curve = ql.FlatForward(today, 0.0, day_count)
-    r_h.linkTo(dummy_curve)
-    q_h.linkTo(dummy_curve)
-
-    process = ql.GeneralizedBlackScholesProcess(spot_h, q_h, r_h, vol_h)
-    engine = ql.BaroneAdesiWhaleyApproximationEngine(process)
-
-    def calc_one(future_, strike_, t_, vol_, r_, opt_):  # type: ignore[no-untyped-def] # noqa: ANN001, ANN202, PLR0913
-        if np.isnan(vol_):
-            return np.nan
-        spot.setValue(float(future_))
-        vol_q.setValue(float(vol_))
-
-        curve = ql.FlatForward(today, r_, day_count)
-        r_h.linkTo(curve)
-        q_h.linkTo(curve)
-
-        if opt_ == "C":
-            opt_type = ql.Option.Call
-        elif opt_ == "P":
-            opt_type = ql.Option.Put
-        else:
-            msg = f"Invalid option type: {opt_}"
-            raise ValueError(msg)
-
-        payoff = ql.PlainVanillaPayoff(opt_type, strike_)
-
-        maturity = today + int(365 * t_)
-        exercise = ql.AmericanExercise(today, maturity)
-
-        option = ql.VanillaOption(payoff, exercise)
-        option.setPricingEngine(engine)
-
-        return option.NPV()
-
-    future_, strike_, t_, vol_, r_, opt_ = np.broadcast_arrays(
-        future, strike, t, vol, r, option_type
-    )
-    flat = zip(
-        future_.ravel(),
-        strike_.ravel(),
-        t_.ravel(),
-        vol_.ravel(),
-        r_.ravel(),
-        opt_.ravel(),
-        strict=True,
-    )
-    out = np.array([calc_one(*row) for row in flat])
-
-    return out.reshape(future_.shape)
-
-
-def calc_american_greeks(  # type: ignore[no-untyped-def] # noqa: ANN201, PLR0913
-    future,  # noqa: ANN001
-    strike,  # noqa: ANN001
-    t,  # noqa: ANN001
-    vol,  # noqa: ANN001
-    r,  # noqa: ANN001
-    option_type,  # noqa: ANN001
-):
-    """Use QuantLib's Adesi/Whaley model to calculate American greeks on futures."""
-    today = ql.Date.todaysDate()
-    ql.Settings.instance().evaluationDate = today
-    day_count = ql.Actual365Fixed()
-    calendar = ql.NullCalendar()
-
-    spot = ql.SimpleQuote(0.0)
-    vol_q = ql.SimpleQuote(0.0)
-
-    spot_h = ql.QuoteHandle(spot)
-    vol_h = ql.BlackVolTermStructureHandle(
-        ql.BlackConstantVol(today, calendar, ql.QuoteHandle(vol_q), day_count)
-    )
-
-    r_h = ql.RelinkableYieldTermStructureHandle()
-    q_h = ql.RelinkableYieldTermStructureHandle()
-
-    dummy_curve = ql.FlatForward(today, 0.0, day_count)
-    r_h.linkTo(dummy_curve)
-    q_h.linkTo(dummy_curve)
-
-    process = ql.GeneralizedBlackScholesProcess(spot_h, q_h, r_h, vol_h)
-    engine = ql.BaroneAdesiWhaleyApproximationEngine(process)
-
-    def calc_one(future_, strike_, t_, vol_, r_, opt_):  # type: ignore[no-untyped-def] # noqa: ANN001, ANN202, PLR0913
-        if np.isnan(vol_):
-            return np.nan
-        spot.setValue(float(future_))
-        vol_q.setValue(float(vol_))
-
-        curve = ql.FlatForward(today, r_, day_count)
-        r_h.linkTo(curve)
-        q_h.linkTo(curve)
-
-        if opt_ == "C":
-            opt_type = ql.Option.Call
-        elif opt_ == "P":
-            opt_type = ql.Option.Put
-        else:
-            msg = f"Invalid option type: {opt_}"
-            raise ValueError(msg)
-
-        payoff = ql.PlainVanillaPayoff(opt_type, strike_)
-
-        maturity = today + int(365 * t_)
-        exercise = ql.AmericanExercise(today, maturity)
-
-        option = ql.VanillaOption(payoff, exercise)
-        option.setPricingEngine(engine)
-
-        # Sadly, deltaForward not provided
-        return (
-            option.NPV(),
-            option.delta(),
-            option.vega(),
-            option.theta(),
-            option.rho() - option.dividendRho(),
-        )
-
-    future_, strike_, t_, vol_, r_, opt_ = np.broadcast_arrays(
-        future, strike, t, vol, r, option_type
-    )
-    flat = zip(
-        future_.ravel(),
-        strike_.ravel(),
-        t_.ravel(),
-        vol_.ravel(),
-        r_.ravel(),
-        opt_.ravel(),
-        strict=True,
-    )
-    out = np.array([calc_one(*row) for row in flat])
-
-    greek_shape = [future_.shape[0], 5]
-    return out.reshape(greek_shape)
-
-
 def calc_numerical_delta(future, strike, r, t, vol, option_type, dfuture):  # type: ignore[no-untyped-def] # noqa: ANN001, ANN201, PLR0913
     """Compute non-skew adjusted American option deltas."""
     up_price = calc_american_price(
@@ -315,11 +156,7 @@ def calc_numerical_delta(future, strike, r, t, vol, option_type, dfuture):  # ty
 
 
 def calc_one_day_theta(future, strike, r, t, vol, option_type, dt=1 / 365):  # type: ignore[no-untyped-def] # noqa: ANN001, ANN201, PLR0913
-    """Compute non-skew adjusted American option one-day time decay.
-
-    This does not seem reliable as implemented, presumably due
-    to the granularity of time allowed by the QuantLib implementation.
-    """
+    """Compute non-skew adjusted American option one-day time decay."""
     price_dt = calc_american_price(
         future=future,
         strike=strike,
@@ -340,11 +177,7 @@ def calc_one_day_theta(future, strike, r, t, vol, option_type, dt=1 / 365):  # t
 
 
 def calc_numerical_theta(future, strike, r, t, vol, option_type, dt=1 / 365):  # type: ignore[no-untyped-def] # noqa: ANN001, ANN201, PLR0913
-    """Compute non-skew adjusted American option thetas.
-
-    This does not seem reliable as implemented, presumably due
-    to the granularity of time allowed by the QuantLib implementation.
-    """
+    """Compute non-skew adjusted American option thetas."""
     return (
         calc_one_day_theta(
             future=future,
@@ -379,6 +212,65 @@ def calc_numerical_rho(future, strike, r, t, vol, option_type, dr=0.0001):  # ty
         future=future, strike=strike, r=r - dr, t=t, vol=vol, option_type=option_type
     )
     return (up_price - down_price) / (2.0 * dr)
+
+
+def calc_american_greeks(  # type: ignore[no-untyped-def] # noqa: ANN201, PLR0913
+    future,  # noqa: ANN001
+    strike,  # noqa: ANN001
+    t,  # noqa: ANN001
+    vol,  # noqa: ANN001
+    r,  # noqa: ANN001
+    option_type,  # noqa: ANN001
+    dfuture: float = 0.01,
+    dvol: float = 0.01,
+    dr: float = 0.0001,
+    dt: float = 1 / 365,
+):
+    """Compute American price and greeks on futures via the Leisen-Reimer tree.
+
+    Bundles `calc_american_price` with the `calc_numerical_delta`/
+    `calc_numerical_vega`/`calc_numerical_theta`/`calc_numerical_rho`
+    finite-difference greeks into one `(NPV, delta, vega, theta, rho)`
+    array. Roughly 9 tree
+    evaluations per option (1 for NPV, 2 for each of the 4 greeks), so this
+    is fine for a handful of options but gets slow on a large chain.
+
+    Returns:
+    -------
+    numpy.ndarray of shape (n_options, 5): columns are
+    (NPV, delta, vega, theta, rho).
+
+    """
+    npv = calc_american_price(
+        future=future, strike=strike, t=t, vol=vol, r=r, option_type=option_type
+    )
+    delta = calc_numerical_delta(
+        future=future,
+        strike=strike,
+        r=r,
+        t=t,
+        vol=vol,
+        option_type=option_type,
+        dfuture=dfuture,
+    )
+    vega = calc_numerical_vega(
+        future=future,
+        strike=strike,
+        r=r,
+        t=t,
+        vol=vol,
+        option_type=option_type,
+        dvol=dvol,
+    )
+    theta = calc_numerical_theta(
+        future=future, strike=strike, r=r, t=t, vol=vol, option_type=option_type, dt=dt
+    )
+    rho = calc_numerical_rho(
+        future=future, strike=strike, r=r, t=t, vol=vol, option_type=option_type, dr=dr
+    )
+    return np.column_stack(
+        [np.ravel(npv), np.ravel(delta), np.ravel(vega), np.ravel(theta), np.ravel(rho)]
+    )
 
 
 def get_options_chain(  # noqa: PLR0913
@@ -556,63 +448,102 @@ def imply_european_vol(
     return np.nan
 
 
-def imply_american_vols(  # noqa: PLR0913
-    option_df: pd.DataFrame,
+@dataclass
+class RateFitInputs:
+    """Per-expiration strikes/prices to fit a shared rate via `imply_american_rate`."""
+
+    strikes: npt.NDArray[np.float64]
+    call_prices: npt.NDArray[np.float64]
+    put_prices: npt.NDArray[np.float64]
+    futures_price: float
+    years_to_expiration: float
+
+
+def imply_american_rate(  # noqa: PLR0913
+    strikes: npt.NDArray[np.float64],
+    call_prices: npt.NDArray[np.float64],
+    put_prices: npt.NDArray[np.float64],
     futures_price: float,
-    risk_free_rate: float,
+    years_to_expiration: float,
+    initial_rate: float = 0.04,
+    initial_vol: float = 0.2,
+    min_rate: float = 0.0,
+    max_rate: float = 0.25,
     min_vol: float = 1e-4,
     max_vol: float = 4.0,
-    max_evaluations: int = 200,
-    accuracy: float = 1e-6,
-    days_per_year: float = 365.0,
-) -> dict[str, pd.Series]:
-    """Use QuantLib's BAW model to get implied vols."""
-    # --- Market setup ---
-    today = ql.Date.todaysDate()
-    ql.Settings.instance().evaluationDate = today
-    day_count = ql.Actual365Fixed()
-    calendar = ql.NullCalendar()
+) -> tuple[float, npt.NDArray[np.float64]]:
+    """Infer one shared rate and per-strike vols from American call/put prices.
 
-    spot_handle = ql.QuoteHandle(ql.SimpleQuote(futures_price))
-    r_ts = ql.YieldTermStructureHandle(ql.FlatForward(today, risk_free_rate, day_count))
-    q_ts = ql.YieldTermStructureHandle(ql.FlatForward(today, risk_free_rate, day_count))
+    Joint least-squares fit over a single expiration to infer one
+    `vol` per strike and one shared `rate`.
 
-    def imply_vol(row: pd.Series, price_col: str = "mid") -> float:
-        option_price = row[price_col]
-        maturity_date = today + int(days_per_year * row.years_to_expiration)
-        payoff = ql.PlainVanillaPayoff(
-            ql.Option.Call if row.instrument_class == "C" else ql.Option.Put,
-            row.strike_price,
+    Pass strikes you consider a reasonable sample for the fit.
+
+    The default bounds do not search below `min_rate=0.0`, since negative
+    short-term rates are unusual enough that they're worth an explicit,
+    deliberate choice by the caller rather than a silent default.
+
+    Parameters
+    ----------
+    strikes : array of strike prices.
+    call_prices : market call prices, aligned with `strikes`.
+    put_prices : market put prices, aligned with `strikes`.
+    futures_price : the underlying futures price.
+    years_to_expiration : the time to expiration.
+    initial_rate, initial_vol : starting guesses for the optimizer.
+    min_rate, max_rate, min_vol, max_vol : bounds for the optimizer.
+
+    Raises:
+    ------
+    ValueError
+        If `strikes` is empty. With no strikes there is nothing to fit against,
+        so the optimizer has zero residuals and trivially "succeeds" at
+        whatever `initial_rate`/`initial_vol` it started from -- silently
+        returning the starting guess back as if it were a real fit. A single
+        strike is fine (exactly determined: one rate, one vol, a call and a
+        put price to fit them to).
+
+    Returns:
+    -------
+    tuple[float, np.ndarray]
+        The fitted rate, and the fitted per-strike vols (aligned with `strikes`).
+
+    """
+    strikes = np.asarray(strikes, dtype=float)
+    call_prices = np.asarray(call_prices, dtype=float)
+    put_prices = np.asarray(put_prices, dtype=float)
+    n = len(strikes)
+    if n == 0:
+        msg = "Need at least 1 strike with a call and a put price to fit a rate."
+        raise ValueError(msg)
+
+    def residuals(params: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        rate = params[0]
+        vols = params[1:]
+        call_model = calc_american_price(
+            future=futures_price,
+            strike=strikes,
+            t=years_to_expiration,
+            vol=vols,
+            r=rate,
+            option_type="C",
         )
-        exercise = ql.AmericanExercise(today, maturity_date)
-        process = ql.GeneralizedBlackScholesProcess(
-            spot_handle,
-            q_ts,
-            r_ts,
-            ql.BlackVolTermStructureHandle(
-                ql.BlackConstantVol(today, calendar, 0.2, day_count)
-            ),
+        put_model = calc_american_price(
+            future=futures_price,
+            strike=strikes,
+            t=years_to_expiration,
+            vol=vols,
+            r=rate,
+            option_type="P",
         )
-        engine = ql.BaroneAdesiWhaleyApproximationEngine(process)
-        option = ql.VanillaOption(payoff, exercise)
-        option.setPricingEngine(engine)
+        return cast(
+            "npt.NDArray[np.float64]",
+            np.concatenate([call_model - call_prices, put_model - put_prices]),
+        )
 
-        try:
-            return cast(
-                "float",
-                option.impliedVolatility(
-                    option_price,
-                    process,
-                    accuracy,
-                    max_evaluations,
-                    min_vol,
-                    max_vol,
-                ),
-            )
-        except RuntimeError:
-            return float("nan")
+    x0 = np.concatenate([[initial_rate], np.full(n, initial_vol)])
+    lower = np.concatenate([[min_rate], np.full(n, min_vol)])
+    upper = np.concatenate([[max_rate], np.full(n, max_vol)])
 
-    ivs = {}
-    for col in ["bid", "midprice", "ask", "weighted_midprice"]:
-        ivs[f"iv_{col}"] = option_df.apply(imply_vol, axis=1, price_col=col)
-    return ivs
+    result = least_squares(residuals, x0, bounds=(lower, upper))
+    return float(result.x[0]), result.x[1:]
