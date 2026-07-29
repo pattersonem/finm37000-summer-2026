@@ -166,12 +166,38 @@ def make_top_subplots(label: str) -> go.Figure:
     return make_subplots(rows=2, cols=1, subplot_titles=titles)
 
 
-def add_volume_plot(fig: go.Figure, volume_df: pd.DataFrame, name: str) -> None:
-    """Add volume to plotly figure."""
+def add_volume_plot(
+    fig: go.Figure,
+    volume_df: pd.DataFrame,
+    name: str,
+    strike_range: tuple[float, float] | None = None,
+) -> None:
+    """Add volume to plotly figure.
+
+    Drawn as vertical stems using go.Scatter (like `add_vol_range`'s bid-ask lines)
+    rather go.Bar. A `go.Bar`'s width is set in data units, so it depends on the
+    x-axis's range and on plotly's auto-computed per-strike gap, which
+    shrink to near-invisible once too many strikes stretch the axis. A line's
+    width is set in pixels, so it stays equally visible regardless of axis
+    range or how many other series/expirations share the same axis.
+    """
+    plot_df = volume_df
+    if strike_range is not None:
+        plot_df = volume_df[
+            (volume_df["strike_price"] >= strike_range[0])
+            & (volume_df["strike_price"] <= strike_range[1])
+        ]
+    plot_df = plot_df.sort_values("strike_price")
+    x = np.repeat(plot_df["strike_price"], 3)
+    y: np.ndarray = np.column_stack(
+        [np.zeros(len(plot_df)), plot_df["volume"], [None] * len(plot_df)]  # type: ignore[arg-type]
+    ).ravel()
     fig.add_trace(
-        go.Bar(
-            x=volume_df["strike_price"],
-            y=volume_df["volume"],
+        go.Scatter(
+            x=x,
+            y=y,
+            mode="lines",
+            line=dict(width=2),  # noqa: C408
             name=name,
         )
     )
