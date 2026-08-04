@@ -18,6 +18,13 @@ def temp_env(**environ: str) -> Generator:
     >>> "PLUGINS_DIR" in os.environ
     False
 
+    >>> secret = Secret("api_key")
+    >>> str(secret) == "*******"
+    True
+    >>> with temp_env(PLUGINS_DIR=secret):
+    ...   os.environ["PLUGINS_DIR"] == "api_key"
+    True
+
     :type environ: dict[str, unicode]
     :param environ: Environment variables to set
     """
