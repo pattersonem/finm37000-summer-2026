@@ -18,11 +18,22 @@ def temp_env(**environ: str) -> Generator:
     >>> "PLUGINS_DIR" in os.environ
     False
 
+    >>> secret = Secret("api_key")
+    >>> str(secret) == "*******"
+    True
+    >>> with temp_env(PLUGINS_DIR=secret):
+    ...   os.environ["PLUGINS_DIR"] == "api_key"
+    True
+
     :type environ: dict[str, unicode]
     :param environ: Environment variables to set
     """
     old_environ = dict(os.environ)
-    os.environ.update(environ)
+    # N.B., str.__str__ required to avoid Secret.str override, which
+    #    is an issue in Windows where os.environ is the actual str;
+    #    POSIX os.environ processes through bytes.encode(), which
+    #    bypasses the str override.
+    os.environ.update({key: str.__str__(value) for key, value in environ.items()})
     try:
         yield
     finally:
