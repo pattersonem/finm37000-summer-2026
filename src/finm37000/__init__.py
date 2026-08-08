@@ -4,6 +4,9 @@ from .agg import (
     aggregate_ohlcv as aggregate_ohlcv,
     make_ohlcv as make_ohlcv,
 )
+from .arb_free_svi import (
+    fit_arb_free_svi as fit_arb_free_svi,
+)
 from .continuous import (
     additive_splice as additive_splice,
     multiplicative_splice as multiplicative_splice,
