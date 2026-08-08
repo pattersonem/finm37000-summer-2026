@@ -194,10 +194,9 @@ def calc_raw_svi(  # noqa: PLR0913
 ) -> npt.NDArray[np.float64]:
     """The raw SVI curve.
 
-    Positive variance guaranteed when a + b * siqma * sqrt(1-rho^2) >= 0.
+    Positive variance guaranteed when a + b * sigma * sqrt(1-rho^2) >= 0.
     """
-    out = a + b * (rho * (k - m) + np.sqrt((k - m) ** 2 + sigma**2))
-    return out
+    return a + b * (rho * (k - m) + np.sqrt((k - m) ** 2 + sigma**2))
 
 
 @dataclass
@@ -230,12 +229,17 @@ class RawSVIParams:
         return calc_raw_svi(k, self.a, self.b, self.rho, self.m, self.sigma)
 
 
-def fit_raw_svi(k: np.ndarray, w: np.ndarray, tol: float = 1e-6) -> RawSVIParams:
+def fit_raw_svi(k: np.ndarray, w: np.ndarray) -> RawSVIParams:
     """Fit raw SVI curve to given log-strikes."""
     k, w = filter_valid(k, w)
-    lower: npt.ArrayLike = np.array([-np.inf, 0, -1 + tol, -np.inf, 0], dtype=float)
-    upper: npt.ArrayLike = np.array([np.inf, 1, 1 - tol, np.inf, np.inf], dtype=float)
-    bounds: tuple[npt.ArrayLike, npt.ArrayLike] = (lower, upper)
+    tol = 1e-6  # prevent rho from reaching +/-1
+    lower: npt.NDArray[np.float64] = np.array(
+        [-np.inf, 0, -1 + tol, -np.inf, 0], dtype=float
+    )
+    upper: npt.NDArray[np.float64] = np.array(
+        [np.inf, np.inf, 1 - tol, np.inf, np.inf], dtype=float
+    )
+    bounds: tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]] = (lower, upper)
     p0 = np.asarray(RawSVIParams())
     fit, _ = curve_fit(
         f=calc_raw_svi,
@@ -243,7 +247,6 @@ def fit_raw_svi(k: np.ndarray, w: np.ndarray, tol: float = 1e-6) -> RawSVIParams
         ydata=w,
         p0=p0,
         bounds=bounds,
-        maxfev=1 / tol,  # type: ignore[call-overload]
     )
     return RawSVIParams.from_array(fit)
 

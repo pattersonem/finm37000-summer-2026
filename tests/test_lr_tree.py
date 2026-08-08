@@ -43,7 +43,7 @@ def test_nan_vol_propagates_without_breaking_other_entries() -> None:
 
 
 def test_even_n_steps_bumped_to_next_odd() -> None:
-    kwargs = {
+    kwargs: dict[str, float | str] = {
         "future": 100.0,
         "strike": 100.0,
         "t": 0.5,

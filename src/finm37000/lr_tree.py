@@ -18,16 +18,19 @@ def _peizer_pratt_inversion(
     return 0.5 + np.sign(z) * np.sqrt(0.25 - 0.25 * np.exp(exponent))
 
 
-def calc_american_price(  # type: ignore[no-untyped-def] # noqa: ANN201, PLR0913
-    future,  # noqa: ANN001
-    strike,  # noqa: ANN001
-    t,  # noqa: ANN001
-    vol,  # noqa: ANN001
-    r,  # noqa: ANN001
-    option_type,  # noqa: ANN001
+def calc_american_price(  # noqa: PLR0913, PLR0915
+    *,
+    future: npt.ArrayLike,
+    strike: npt.ArrayLike,
+    t: npt.ArrayLike,
+    vol: npt.ArrayLike,
+    r: npt.ArrayLike,
+    option_type: npt.ArrayLike,
     n_steps: int = 201,
-):
+) -> npt.NDArray[np.float64]:
     """Price American options on futures with a Leisen-Reimer binomial tree.
+
+    If t is exactly 0.0, exercise value will be returned.
 
     Parameters
     ----------
@@ -39,7 +42,8 @@ def calc_american_price(  # type: ignore[no-untyped-def] # noqa: ANN201, PLR0913
 
     Returns:
     -------
-    float or numpy.ndarray, matching the broadcast shape of the inputs.
+    numpy.ndarray matching the broadcast shape of the inputs (0-d for
+    fully scalar inputs).
 
     """
     n = n_steps if n_steps % 2 == 1 else n_steps + 1
@@ -75,6 +79,14 @@ def calc_american_price(  # type: ignore[no-untyped-def] # noqa: ANN201, PLR0913
     rr = r_[valid]
     c = cp[valid]
 
+    vals = np.maximum(c * (f - k), 0.0)
+    expired = tt == 0.0
+    if expired.all():
+        out[valid] = vals
+        return out.reshape(shape)
+    if expired.any():
+        f, k, tt, v, rr, c = (a[~expired] for a in (f, k, tt, v, rr, c))
+
     dt = tt / n
     sqrt_t = np.sqrt(tt)
     d1 = (np.log(f / k) + (v**2 / 2.0) * tt) / (v * sqrt_t)
@@ -85,12 +97,7 @@ def calc_american_price(  # type: ignore[no-untyped-def] # noqa: ANN201, PLR0913
 
     # At extreme |d1|/|d2| (very low vol relative to moneyness/maturity/step
     # count), p and p_prime saturate to exactly 0.0 or 1.0 in float64, which
-    # makes u or d a 0/0. That saturation *is* the zero-volatility limit: no
-    # branching, so u == d == 1 (the future doesn't move, futures options
-    # have zero cost of carry). Feeding u = d = 1 through the ordinary
-    # induction below reproduces the correct limit (immediate exercise of
-    # any in-the-money payoff, since discounting can only shrink a payoff
-    # that never changes) without a separate closed-form branch.
+    # makes u or d a 0/0.
     degenerate = (p <= 0.0) | (p >= 1.0)
     with np.errstate(invalid="ignore", divide="ignore"):
         u = np.where(degenerate, 1.0, p_prime / p)
@@ -109,38 +116,38 @@ def calc_american_price(  # type: ignore[no-untyped-def] # noqa: ANN201, PLR0913
         exercise = np.maximum(c[:, None] * (spot - k[:, None]), 0.0)
         values = np.maximum(continuation, exercise)
 
-    out[valid] = values[:, 0]
+    if expired.any():
+        vals[~expired] = values[:, 0]
+    else:
+        vals = values[:, 0]
+    out[valid] = vals
     return out.reshape(shape)
 
 
-def imply_american_vol(  # type: ignore[no-untyped-def] # noqa: ANN201, PLR0913
-    future,  # noqa: ANN001
-    strike,  # noqa: ANN001
-    t,  # noqa: ANN001
-    price,  # noqa: ANN001
-    r,  # noqa: ANN001
-    option_type,  # noqa: ANN001
+def imply_american_vol(  # noqa: PLR0913
+    *,
+    future: npt.ArrayLike,
+    strike: npt.ArrayLike,
+    t: npt.ArrayLike,
+    price: npt.ArrayLike,
+    r: npt.ArrayLike,
+    option_type: npt.ArrayLike,
     min_vol: float = 1e-4,
     max_vol: float = 4.0,
     tol: float = 1e-6,
     max_iter: int = 60,
     n_steps: int = 201,
-):
+) -> npt.NDArray[np.float64]:
     """Solve implied vol from American prices via bisection on the LR tree.
 
     Broadcasts `future`/`strike`/`t`/`price`/`r`/`option_type` together and
-    solves every element in the same pass: each bisection iteration prices
-    the *whole* batch through `calc_american_price` in one vectorized call,
-    rather than looping row-by-row and re-paying the O(n_steps) tree cost
-    per row per iteration (which is what a naive `scipy.optimize.brentq`
-    -per-row loop would do).
+    solves every element in the same pass. Each bisection iteration prices
+    through `calc_american_price` in one vectorized call.
 
     Returns:
     -------
-    numpy.ndarray of implied vols, matching the broadcast shape. NaN where
-    `price` falls outside what's attainable within [min_vol, max_vol]
-    (American prices are monotonically increasing in vol, so this is a
-    simple bracket check).
+    numpy.ndarray of implied vols, matching the broadcast shape (0-d for
+    fully scalar inputs).
 
     """
     future_, strike_, t_, price_, r_, opt_ = np.broadcast_arrays(
@@ -156,13 +163,37 @@ def imply_american_vol(  # type: ignore[no-untyped-def] # noqa: ANN201, PLR0913
 
     lo = np.full(future_.shape[0], min_vol)
     hi = np.full(future_.shape[0], max_vol)
-    price_lo = calc_american_price(future_, strike_, t_, lo, r_, opt_, n_steps)
-    price_hi = calc_american_price(future_, strike_, t_, hi, r_, opt_, n_steps)
+    price_lo = calc_american_price(
+        future=future_,
+        strike=strike_,
+        t=t_,
+        vol=lo,
+        r=r_,
+        option_type=opt_,
+        n_steps=n_steps,
+    )
+    price_hi = calc_american_price(
+        future=future_,
+        strike=strike_,
+        t=t_,
+        vol=hi,
+        r=r_,
+        option_type=opt_,
+        n_steps=n_steps,
+    )
     bracketed = (price_ >= price_lo) & (price_ <= price_hi)
 
     for _ in range(max_iter):
         mid = 0.5 * (lo + hi)
-        price_mid = calc_american_price(future_, strike_, t_, mid, r_, opt_, n_steps)
+        price_mid = calc_american_price(
+            future=future_,
+            strike=strike_,
+            t=t_,
+            vol=mid,
+            r=r_,
+            option_type=opt_,
+            n_steps=n_steps,
+        )
         too_high = price_mid > price_
         hi = np.where(too_high, mid, hi)
         lo = np.where(too_high, lo, mid)

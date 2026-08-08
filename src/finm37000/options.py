@@ -22,14 +22,15 @@ class OptionType(Enum):
 
 
 def calc_black_scholes(  # noqa: PLR0913
-    S: float | np.ndarray,  # noqa: N803
-    K: float | np.ndarray,  # noqa: N803
-    T: float | np.ndarray,  # noqa: N803
-    vol: float | np.ndarray,
-    r: float | np.ndarray,
-    q: float | np.ndarray,
+    *,
+    S: float | npt.NDArray[np.float64],  # noqa: N803
+    K: float | npt.NDArray[np.float64],  # noqa: N803
+    T: float | npt.NDArray[np.float64],  # noqa: N803
+    vol: float | npt.NDArray[np.float64],
+    r: float | npt.NDArray[np.float64],
+    q: float | npt.NDArray[np.float64],
     option_type: OptionType,
-) -> float | np.ndarray:
+) -> float | npt.NDArray[np.float64]:
     """Compute Black-Scholes model for European options on equities."""
     f = S * np.exp((r - q) * T)
     d1 = (np.log(f / K) + (vol**2 / 2) * T) / (vol * np.sqrt(T))
@@ -37,21 +38,20 @@ def calc_black_scholes(  # noqa: PLR0913
     discount_factor = np.exp(-r * T)
 
     cp = 1 if option_type == OptionType.CALL else -1
-    return cast(
-        "float", discount_factor * cp * (f * norm.cdf(cp * d1) - K * norm.cdf(cp * d2))
-    )
+    return discount_factor * cp * (f * norm.cdf(cp * d1) - K * norm.cdf(cp * d2))
 
 
 def calc_black_scholes_numerical_rho(  # noqa: PLR0913
-    S: float | np.ndarray,  # noqa: N803
-    K: float | np.ndarray,  # noqa: N803
-    T: float | np.ndarray,  # noqa: N803
-    vol: float | np.ndarray,
-    r: float | np.ndarray,
-    q: float | np.ndarray,
+    *,
+    S: float | npt.NDArray[np.float64],  # noqa: N803
+    K: float | npt.NDArray[np.float64],  # noqa: N803
+    T: float | npt.NDArray[np.float64],  # noqa: N803
+    vol: float | npt.NDArray[np.float64],
+    r: float | npt.NDArray[np.float64],
+    q: float | npt.NDArray[np.float64],
     option_type: OptionType,
-    dr: float | np.ndarray = 0.0001,
-) -> float | np.ndarray:
+    dr: float = 0.0001,
+) -> float | npt.NDArray[np.float64]:
     """Compute Black-Scholes rho for European options on equities."""
     up_price = calc_black_scholes(
         S=S, K=K, r=r + dr, T=T, q=q, vol=vol, option_type=option_type
@@ -63,33 +63,33 @@ def calc_black_scholes_numerical_rho(  # noqa: PLR0913
 
 
 def calc_black(  # noqa: PLR0913
-    F: float | np.ndarray,  # noqa: N803
-    K: float | np.ndarray,  # noqa: N803
-    T: float | np.ndarray,  # noqa: N803
-    vol: float | np.ndarray,
-    r: float | np.ndarray,
+    *,
+    F: float | npt.NDArray[np.float64],  # noqa: N803
+    K: float | npt.NDArray[np.float64],  # noqa: N803
+    T: float | npt.NDArray[np.float64],  # noqa: N803
+    vol: float | npt.NDArray[np.float64],
+    r: float | npt.NDArray[np.float64],
     option_type: OptionType,
-) -> float | np.ndarray:
+) -> float | npt.NDArray[np.float64]:
     """Compute Black 76 model for European options on forwards."""
     d1 = (np.log(F / K) + (vol**2 / 2) * T) / (vol * np.sqrt(T))
     d2 = d1 - vol * np.sqrt(T)
     discount_factor = np.exp(-r * T)
 
     cp = 1 if option_type == OptionType.CALL else -1
-    return cast(
-        "float", discount_factor * cp * (F * norm.cdf(cp * d1) - K * norm.cdf(cp * d2))
-    )
+    return discount_factor * cp * (F * norm.cdf(cp * d1) - K * norm.cdf(cp * d2))
 
 
 def calc_black_one_day_theta(  # noqa: PLR0913
-    F: float | np.ndarray,  # noqa: N803
-    K: float | np.ndarray,  # noqa: N803
-    T: float | np.ndarray,  # noqa: N803
-    vol: float | np.ndarray,
-    r: float | np.ndarray,
+    *,
+    F: float | npt.NDArray[np.float64],  # noqa: N803
+    K: float | npt.NDArray[np.float64],  # noqa: N803
+    T: float | npt.NDArray[np.float64],  # noqa: N803
+    vol: float | npt.NDArray[np.float64],
+    r: float | npt.NDArray[np.float64],
     option_type: OptionType,
     dt: float,
-) -> float | np.ndarray:
+) -> float | npt.NDArray[np.float64]:
     """Compute Black 76 model for European options on forwards."""
     price_dt = calc_black(
         F=F,
@@ -111,14 +111,15 @@ def calc_black_one_day_theta(  # noqa: PLR0913
 
 
 def calc_black_numerical_theta(  # noqa: PLR0913
-    F: float | np.ndarray,  # noqa: N803
-    K: float | np.ndarray,  # noqa: N803
-    T: float | np.ndarray,  # noqa: N803
-    vol: float | np.ndarray,
-    r: float | np.ndarray,
+    *,
+    F: float | npt.NDArray[np.float64],  # noqa: N803
+    K: float | npt.NDArray[np.float64],  # noqa: N803
+    T: float | npt.NDArray[np.float64],  # noqa: N803
+    vol: float | npt.NDArray[np.float64],
+    r: float | npt.NDArray[np.float64],
     option_type: OptionType,
     dt: float,
-) -> float | np.ndarray:
+) -> float | npt.NDArray[np.float64]:
     """Use Black model to numerically compute theta."""
     return (
         calc_black_one_day_theta(
@@ -134,7 +135,16 @@ def calc_black_numerical_theta(  # noqa: PLR0913
     )
 
 
-def calc_numerical_delta(future, strike, r, t, vol, option_type, dfuture):  # type: ignore[no-untyped-def] # noqa: ANN001, ANN201, PLR0913
+def calc_numerical_delta(  # noqa: PLR0913
+    *,
+    future: float | npt.NDArray[np.float64],
+    strike: float | npt.NDArray[np.float64],
+    r: float | npt.NDArray[np.float64],
+    t: float | npt.NDArray[np.float64],
+    vol: float | npt.NDArray[np.float64],
+    option_type: npt.ArrayLike,
+    dfuture: float,
+) -> npt.NDArray[np.float64]:
     """Compute non-skew adjusted American option deltas."""
     up_price = calc_american_price(
         future=future + dfuture,
@@ -155,13 +165,23 @@ def calc_numerical_delta(future, strike, r, t, vol, option_type, dfuture):  # ty
     return (up_price - down_price) / (2.0 * dfuture)
 
 
-def calc_one_day_theta(future, strike, r, t, vol, option_type, dt=1 / 365):  # type: ignore[no-untyped-def] # noqa: ANN001, ANN201, PLR0913
-    """Compute non-skew adjusted American option one-day time decay."""
+def calc_one_day_theta(  # noqa: PLR0913
+    *,
+    future: float | npt.NDArray[np.float64],
+    strike: float | npt.NDArray[np.float64],
+    r: float | npt.NDArray[np.float64],
+    t: float | npt.NDArray[np.float64],
+    vol: float | npt.NDArray[np.float64],
+    option_type: npt.ArrayLike,
+    dt: float = 1 / 365,
+) -> npt.NDArray[np.float64]:
+    """Compute American option one-day time decay."""
+    t_1 = np.maximum(t - dt, 0.0)
     price_dt = calc_american_price(
         future=future,
         strike=strike,
         r=r,
-        t=t - dt,
+        t=t_1,
         vol=vol,
         option_type=option_type,
     )
@@ -176,8 +196,17 @@ def calc_one_day_theta(future, strike, r, t, vol, option_type, dt=1 / 365):  # t
     return price - price_dt
 
 
-def calc_numerical_theta(future, strike, r, t, vol, option_type, dt=1 / 365):  # type: ignore[no-untyped-def] # noqa: ANN001, ANN201, PLR0913
-    """Compute non-skew adjusted American option thetas."""
+def calc_numerical_theta(  # noqa: PLR0913
+    *,
+    future: float | npt.NDArray[np.float64],
+    strike: float | npt.NDArray[np.float64],
+    r: float | npt.NDArray[np.float64],
+    t: float | npt.NDArray[np.float64],
+    vol: float | npt.NDArray[np.float64],
+    option_type: npt.ArrayLike,
+    dt: float = 1 / 365,
+) -> npt.NDArray[np.float64]:
+    """Compute American option thetas."""
     return (
         calc_one_day_theta(
             future=future,
@@ -192,8 +221,17 @@ def calc_numerical_theta(future, strike, r, t, vol, option_type, dt=1 / 365):  #
     )
 
 
-def calc_numerical_vega(future, strike, r, t, vol, option_type, dvol=0.01):  # type: ignore[no-untyped-def] # noqa: ANN001, ANN201, PLR0913
-    """Compute non-skew adjusted American option vegas."""
+def calc_numerical_vega(  # noqa: PLR0913
+    *,
+    future: float | npt.NDArray[np.float64],
+    strike: float | npt.NDArray[np.float64],
+    r: float | npt.NDArray[np.float64],
+    t: float | npt.NDArray[np.float64],
+    vol: float | npt.NDArray[np.float64],
+    option_type: npt.ArrayLike,
+    dvol: float = 0.01,
+) -> npt.NDArray[np.float64]:
+    """Compute American option vegas."""
     up_price = calc_american_price(
         future=future, strike=strike, r=r, t=t, vol=vol + dvol, option_type=option_type
     )
@@ -203,8 +241,17 @@ def calc_numerical_vega(future, strike, r, t, vol, option_type, dvol=0.01):  # t
     return (up_price - down_price) / (2.0 * dvol)
 
 
-def calc_numerical_rho(future, strike, r, t, vol, option_type, dr=0.0001):  # type: ignore[no-untyped-def] # noqa: ANN001, ANN201, PLR0913
-    """Compute non-skew adjusted American option rho."""
+def calc_numerical_rho(  # noqa: PLR0913
+    *,
+    future: float | npt.NDArray[np.float64],
+    strike: float | npt.NDArray[np.float64],
+    r: float | npt.NDArray[np.float64],
+    t: float | npt.NDArray[np.float64],
+    vol: float | npt.NDArray[np.float64],
+    option_type: npt.ArrayLike,
+    dr: float = 0.0001,
+) -> npt.NDArray[np.float64]:
+    """Compute American option rho."""
     up_price = calc_american_price(
         future=future, strike=strike, r=r + dr, t=t, vol=vol, option_type=option_type
     )
@@ -214,18 +261,19 @@ def calc_numerical_rho(future, strike, r, t, vol, option_type, dr=0.0001):  # ty
     return (up_price - down_price) / (2.0 * dr)
 
 
-def calc_american_greeks(  # type: ignore[no-untyped-def] # noqa: ANN201, PLR0913
-    future,  # noqa: ANN001
-    strike,  # noqa: ANN001
-    t,  # noqa: ANN001
-    vol,  # noqa: ANN001
-    r,  # noqa: ANN001
-    option_type,  # noqa: ANN001
+def calc_american_greeks(  # noqa: PLR0913
+    *,
+    future: float | npt.NDArray[np.float64],
+    strike: float | npt.NDArray[np.float64],
+    t: float | npt.NDArray[np.float64],
+    vol: float | npt.NDArray[np.float64],
+    r: float | npt.NDArray[np.float64],
+    option_type: npt.ArrayLike,
     dfuture: float = 0.01,
     dvol: float = 0.01,
     dr: float = 0.0001,
     dt: float = 1 / 365,
-):
+) -> npt.NDArray[np.float64]:
     """Compute American price and greeks on futures via the Leisen-Reimer tree.
 
     Bundles `calc_american_price` with the `calc_numerical_delta`/
@@ -273,7 +321,7 @@ def calc_american_greeks(  # type: ignore[no-untyped-def] # noqa: ANN201, PLR091
     )
 
 
-def get_options_chain(  # noqa: PLR0913
+def get_options_chain(
     parent: str,
     start: pd.Timestamp,
     client: db.Historical,
@@ -400,8 +448,7 @@ def imply_european_vol(
     option_type = OptionType.CALL if row["instrument_class"] == "C" else OptionType.PUT
 
     def model_price(vol: float) -> float:
-        return cast(
-            "float",
+        return float(
             calc_black(
                 F=row["underlying_price"],
                 K=row["strike_price"],
@@ -409,7 +456,7 @@ def imply_european_vol(
                 vol=vol,
                 r=row["interest_rate"],
                 option_type=option_type,
-            ),
+            )
         )
 
     def f(vol: float) -> float:
@@ -420,8 +467,8 @@ def imply_european_vol(
     f_lb = f(lb)
     f_ub = f(ub)
     if f_ub * f_lb >= 0:
-        lower_vol = float(model_price(lb))
-        upper_vol = float(model_price(ub))
+        lower_vol = model_price(lb)
+        upper_vol = model_price(ub)
         print(
             (
                 f"Cannot find {option_type} vol between "
@@ -460,6 +507,7 @@ class RateFitInputs:
 
 
 def imply_american_rate(  # noqa: PLR0913
+    *,
     strikes: npt.NDArray[np.float64],
     call_prices: npt.NDArray[np.float64],
     put_prices: npt.NDArray[np.float64],
