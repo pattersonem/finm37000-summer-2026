@@ -13,6 +13,7 @@ from .db_env_util import (
     get_databento_api_key as get_databento_api_key,
 )
 from .futures import (
+    RateCurve as RateCurve,
     favorite_def_cols as favorite_def_cols,
     build_short_rate_curve as build_short_rate_curve,
     get_all_legs_on as get_all_legs_on,

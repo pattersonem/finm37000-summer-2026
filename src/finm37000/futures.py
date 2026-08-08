@@ -185,12 +185,15 @@ def build_short_rate_curve(
     return rate_curve
 
 
+type RateCurve = Callable[[float], float]
+
+
 def get_short_rate_curve(
     client: db.Historical,
     start: pd.Timestamp,
     parent: str = "SR3.FUT",
     days_per_year: float = 365.0,
-) -> Callable[[float], float]:
+) -> RateCurve:
     """Build a zero-rate curve from a STIR futures strip's settlement prices.
 
     Pulls every leg of `parent` (default SR3)
